@@ -11,8 +11,6 @@
   :root {
     --bg: #1b1410;
     --panel: #2a1f18;
-    --wood: #3b2416;
-    --wood-2: #4a2e1c;
     --fret: #c9c4b8;
     --string: #e7d9b8;
     --text: #f3ebdd;
@@ -32,39 +30,46 @@
     gap: 6px; user-select: none; -webkit-user-select: none; }
 
   header { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; min-height: 36px; }
-  .prompt { flex: 1; font-size: clamp(15px, 4.2vh, 22px); font-weight: 600; white-space: nowrap;
+  .prompt { flex: 1; min-width: 0; font-size: clamp(15px, 4.2vh, 22px); font-weight: 600; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis; }
   .prompt .hl { color: var(--accent); }
-  .stats { display: flex; gap: 12px; font-size: clamp(12px, 3.4vh, 15px); color: var(--muted);
-    font-variant-numeric: tabular-nums; }
+  .stats { display: flex; gap: 10px; font-size: clamp(12px, 3.4vh, 15px); color: var(--muted);
+    font-variant-numeric: tabular-nums; white-space: nowrap; }
   .stats b { color: var(--text); }
   .icon-btn { background: var(--btn); color: var(--text); border: 0; border-radius: 8px;
     width: 36px; height: 36px; font-size: 18px; cursor: pointer; flex: 0 0 auto; }
 
+  .modes { display: flex; background: var(--btn); border-radius: 9px; padding: 3px; flex: 0 0 auto; }
+  .modes button { background: transparent; color: var(--muted); border: 0; border-radius: 7px;
+    padding: 0 10px; height: 30px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .modes button.on { background: var(--accent); color: #2a1a05; }
+
   .board-wrap { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; }
   svg#board { width: 100%; height: 100%; max-height: 100%; display: block; }
 
-  .notes { flex: 0 0 auto; display: grid; grid-template-columns: repeat(12, 1fr); gap: 5px; }
-  .notes button { background: var(--btn); color: var(--text); border: 0; border-radius: 9px;
+  .answers { flex: 0 0 auto; display: grid; grid-template-columns: repeat(var(--cols, 12), 1fr); gap: 5px; }
+  .answers button { background: var(--btn); color: var(--text); border: 0; border-radius: 9px;
     height: clamp(40px, 13vh, 60px); font-size: clamp(14px, 4.2vh, 20px); font-weight: 600;
     cursor: pointer; padding: 0 2px; line-height: 1.05; transition: background .12s, transform .06s; }
-  .notes button.natural { background: var(--btn-hi); }
-  .notes button:active { transform: scale(.95); }
-  .notes button.good { background: var(--good) !important; color: #0c2418; }
-  .notes button.bad { background: var(--bad) !important; color: #fff; }
-  .notes button.reveal { outline: 3px solid var(--good); outline-offset: -3px; }
-  .notes.both button { font-size: clamp(11px, 3.4vh, 16px); }
+  .answers button.natural { background: var(--btn-hi); }
+  .answers button:active { transform: scale(.95); }
+  .answers button.good { background: var(--good) !important; color: #0c2418; }
+  .answers button.bad { background: var(--bad) !important; color: #fff; }
+  .answers button.reveal { outline: 3px solid var(--good); outline-offset: -3px; }
+  .answers.both button { font-size: clamp(11px, 3.4vh, 16px); }
+  .answers button small { display: block; font-size: clamp(9px, 2.6vh, 12px); font-weight: 500; opacity: .7; margin-top: 2px; }
 
   /* Narrow screens (portrait phones): two rows of note buttons */
   @media (max-width: 640px) {
-    .notes { grid-template-columns: repeat(6, 1fr); }
+    .answers.notes { --cols: 6 !important; }
+    .answers.scales { --cols: 4 !important; }
   }
   .rotate-hint { display: none; text-align: center; font-size: 13px; color: var(--muted); padding: 2px; }
   @media (orientation: portrait) and (max-width: 700px) {
     .rotate-hint { display: block; }
+    .board-wrap { flex: 0 1 auto; }
     header { flex-wrap: wrap; }
     .prompt { flex-basis: 100%; order: 3; white-space: normal; }
-    .board-wrap { flex: 0 1 auto; }
   }
 
   /* Board graphics */
@@ -75,6 +80,10 @@
     transform-box: fill-box; transform-origin: center; }
   @keyframes pulse { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(2.2); } }
   @media (prefers-reduced-motion: reduce) { .pulse { animation: none; opacity: .5; } }
+  .shape-dot { fill: rgba(242, 169, 59, .28); stroke: rgba(242, 169, 59, .7); stroke-width: 1.5; }
+  .shape-dot.root { stroke-width: 3; }
+  .shape-dot.labeled { fill: rgba(30, 20, 12, .9); }
+  .shape-label { fill: var(--text); font-size: 13px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
   .answer-label { fill: #fff; font-weight: 700; font-size: 17px; text-anchor: middle; dominant-baseline: central; }
   .fretnum { fill: var(--muted); font-size: 15px; text-anchor: middle; }
   .strname { fill: var(--muted); font-size: 15px; text-anchor: middle; dominant-baseline: central; font-weight: 600; }
@@ -99,10 +108,15 @@
 </head>
 <body>
   <header>
+    <div class="modes" id="modes" role="tablist">
+      <button data-mode="notes">Notes</button>
+      <button data-mode="chords">Chords</button>
+      <button data-mode="scales">Scales</button>
+    </div>
     <div class="prompt" id="prompt">What note is this?</div>
     <div class="stats">
       <span>✓ <b id="sCorrect">0</b>/<b id="sTotal">0</b></span>
-      <span>Streak <b id="sStreak">0</b></span>
+      <span>🔥 <b id="sStreak">0</b></span>
       <span>Best <b id="sBest">0</b></span>
     </div>
     <button class="icon-btn" id="settingsBtn" aria-label="Settings">⚙︎</button>
@@ -114,7 +128,7 @@
     <svg id="board" viewBox="0 0 1000 270" preserveAspectRatio="xMidYMid meet" aria-label="Mandolin fretboard"></svg>
   </div>
 
-  <div class="notes" id="notes"></div>
+  <div class="answers" id="answers"></div>
 
   <dialog id="settings">
     <h2>Practice settings</h2>
@@ -139,9 +153,10 @@
       </div>
     </div>
     <div class="row">
-      <label>Focus</label>
+      <label>Options</label>
       <div class="chips">
         <label class="chip"><input type="checkbox" id="adaptive"><span>Repeat my mistakes more often</span></label>
+        <label class="chip"><input type="checkbox" id="showShape"><span>Chords/scales: show the other tones</span></label>
       </div>
     </div>
     <div class="dialog-actions">
@@ -156,39 +171,74 @@
   const SHARPS = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
   const FLATS  = ['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'];
   // Mandolin courses, displayed top-to-bottom like tab: high E on top, low G at bottom.
-  // value = pitch class of the open string; octave used only for labels.
   const STRINGS = [
-    { name: 'E', open: 4, octave: 5 },
-    { name: 'A', open: 9, octave: 4 },
-    { name: 'D', open: 2, octave: 4 },
-    { name: 'G', open: 7, octave: 3 },
+    { name: 'E', open: 4 },
+    { name: 'A', open: 9 },
+    { name: 'D', open: 2 },
+    { name: 'G', open: 7 },
   ];
   const FRETS = 15;
   const INLAYS = [3, 5, 7, 10, 15];
   const DOUBLE_INLAY = 12;
 
+  // Intervals keyed by semitones above the root.
+  const INTERVALS = {
+    0:  { label: 'R',  name: 'root' },
+    2:  { label: '2',  name: 'major 2nd' },
+    3:  { label: '♭3', name: 'minor 3rd' },
+    4:  { label: '3',  name: 'major 3rd' },
+    5:  { label: '4',  name: 'perfect 4th' },
+    7:  { label: '5',  name: 'perfect 5th' },
+    9:  { label: '6',  name: 'major 6th' },
+    10: { label: '♭7', name: 'minor 7th' },
+  };
+  const MODES = {
+    chords: {
+      kind: 'chord',
+      sets: [
+        { id: 'maj', name: 'major', ints: [0, 4, 7] },
+        { id: 'min', name: 'minor', ints: [0, 3, 7] },
+      ],
+      choices: [0, 3, 4, 7],
+    },
+    scales: {
+      kind: 'scale',
+      sets: [
+        { id: 'pmaj', name: 'major pentatonic', ints: [0, 2, 4, 7, 9] },
+        { id: 'pmin', name: 'minor pentatonic', ints: [0, 3, 5, 7, 10] },
+      ],
+      choices: [0, 2, 3, 4, 5, 7, 9, 10],
+    },
+  };
+
   // ---------- State ----------
   const STORE = 'mandolin-trainer-v1';
   const defaults = {
+    mode: 'notes',
     strings: [true, true, true, true],
     fretMin: 0, fretMax: 15,
     naming: 'sharp',
     adaptive: true,
+    showShape: true,
     best: 0,
-    misses: {}, // "s-f" -> weight
+    misses: {}, // notes: "s-f"; intervals: "mode:setId:semitones" -> weight
   };
   let cfg = Object.assign({}, defaults, JSON.parse(localStorage.getItem(STORE) || '{}'));
   const save = () => localStorage.setItem(STORE, JSON.stringify(cfg));
   let session = { correct: 0, total: 0, streak: 0 };
-  let current = null;   // { s, f, pc }
+  let current = null;   // { s, f, pc, answer, missKey, root?, set? }
   let locked = false;
   let lastKey = null;
+  let timer = null;
 
   const noteName = (pc) => {
     if (cfg.naming === 'flat') return FLATS[pc];
     if (cfg.naming === 'both' && SHARPS[pc] !== FLATS[pc]) return SHARPS[pc] + '/' + FLATS[pc];
     return SHARPS[pc];
   };
+  const pcAt = (s, f) => (STRINGS[s].open + f) % 12;
+  const isIntervalMode = () => cfg.mode !== 'notes';
+  const answerLabel = (v) => isIntervalMode() ? INTERVALS[v].label : noteName(v);
 
   // ---------- Fretboard geometry (SVG units) ----------
   const NUT_X = 70, END_X = 985, TOP = 28, BOTTOM = 222;
@@ -206,6 +256,7 @@
     return e;
   };
 
+  let markerLayer;
   function drawBoard() {
     svg.innerHTML = '';
     const defs = el('defs', {});
@@ -214,7 +265,6 @@
     el('stop', { offset: '.5', 'stop-color': '#3b2416' }, grad);
     el('stop', { offset: '1', 'stop-color': '#4a2e1c' }, grad);
 
-    // Board
     el('rect', { x: NUT_X, y: TOP, width: END_X - NUT_X, height: BOTTOM - TOP, fill: 'url(#wood)', rx: 3 });
     // Dim frets outside practice range
     if (cfg.fretMin > 0 || cfg.fretMax < FRETS) {
@@ -249,31 +299,64 @@
     });
     markerLayer = el('g', {});
   }
-  let markerLayer;
 
-  function showTarget(state, label) {
+  // state: undefined (asking) | 'good' | 'bad'
+  function showTarget(state) {
     markerLayer.innerHTML = '';
     if (!current) return;
+    const revealed = !!state;
+
+    // Other chord/scale tones in the practice area
+    if (isIntervalMode() && cfg.showShape) {
+      for (const p of positions()) {
+        if (p.s === current.s && p.f === current.f) continue;
+        const iv = (pcAt(p.s, p.f) - current.root + 12) % 12;
+        if (!current.set.ints.includes(iv)) continue;
+        const cx = noteX(p.f), cy = stringY(p.s);
+        el('circle', { cx, cy, r: revealed ? 12 : 9,
+          class: 'shape-dot' + (revealed ? ' labeled' : '') + (revealed && iv === 0 ? ' root' : '') }, markerLayer);
+        if (revealed) el('text', { x: cx, y: cy, class: 'shape-label' }, markerLayer).textContent = INTERVALS[iv].label;
+      }
+    }
+
     const cx = noteX(current.f), cy = stringY(current.s);
     if (!state) el('circle', { cx, cy, r: 15, class: 'pulse' }, markerLayer);
-    el('circle', { cx, cy, r: label ? 19 : 14, class: 'target' + (state ? ' ' + state : '') }, markerLayer);
-    if (label) el('text', { x: cx, y: cy, class: 'answer-label' }, markerLayer).textContent = label.replace('/', '\u200a/\u200a');
+    el('circle', { cx, cy, r: revealed ? 19 : 14, class: 'target' + (state ? ' ' + state : '') }, markerLayer);
+    if (revealed) {
+      const label = answerLabel(current.answer);
+      el('text', { x: cx, y: cy, class: 'answer-label' }, markerLayer).textContent = label.replace('/', '\u200a/\u200a');
+    }
   }
 
-  // ---------- Note buttons ----------
-  const notesEl = document.getElementById('notes');
+  // ---------- Answer buttons ----------
+  const answersEl = document.getElementById('answers');
+  function choices() { return isIntervalMode() ? MODES[cfg.mode].choices : [...Array(12).keys()]; }
+
+  function baseClass(v) {
+    return !isIntervalMode() && SHARPS[v].length === 1 ? 'natural' : '';
+  }
+
   function drawButtons() {
-    notesEl.innerHTML = '';
-    notesEl.classList.toggle('both', cfg.naming === 'both');
-    for (let pc = 0; pc < 12; pc++) {
+    answersEl.innerHTML = '';
+    answersEl.className = 'answers ' + cfg.mode + (cfg.naming === 'both' && !isIntervalMode() ? ' both' : '');
+    const list = choices();
+    answersEl.style.setProperty('--cols', list.length);
+    for (const v of list) {
       const b = document.createElement('button');
-      b.dataset.pc = pc;
-      b.className = SHARPS[pc].length === 1 ? 'natural' : '';
-      b.innerHTML = cfg.naming === 'both' && SHARPS[pc] !== FLATS[pc]
-        ? SHARPS[pc] + '<br>' + FLATS[pc] : noteName(pc);
-      b.addEventListener('click', () => answer(pc, b));
-      notesEl.appendChild(b);
+      b.dataset.v = v;
+      b.className = baseClass(v);
+      if (isIntervalMode()) {
+        b.innerHTML = `${INTERVALS[v].label}<small>${INTERVALS[v].name}</small>`;
+      } else {
+        b.innerHTML = cfg.naming === 'both' && SHARPS[v] !== FLATS[v] ? SHARPS[v] + '<br>' + FLATS[v] : noteName(v);
+      }
+      b.addEventListener('click', () => answer(v, b));
+      answersEl.appendChild(b);
     }
+  }
+
+  function drawModes() {
+    document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.mode === cfg.mode));
   }
 
   // ---------- Quiz logic ----------
@@ -286,50 +369,81 @@
     return out;
   }
 
-  function nextQuestion() {
-    let pool = positions();
-    if (pool.length > 1) pool = pool.filter(p => `${p.s}-${p.f}` !== lastKey);
-    const weights = pool.map(p => cfg.adaptive ? 1 + (cfg.misses[`${p.s}-${p.f}`] || 0) * 3 : 1);
+  function weightedPick(items, weightOf) {
+    const weights = items.map(weightOf);
     let r = Math.random() * weights.reduce((a, b) => a + b, 0);
-    let pick = pool[0];
-    for (let i = 0; i < pool.length; i++) { r -= weights[i]; if (r <= 0) { pick = pool[i]; break; } }
-    current = { ...pick, pc: (STRINGS[pick.s].open + pick.f) % 12 };
-    lastKey = `${pick.s}-${pick.f}`;
+    for (let i = 0; i < items.length; i++) { r -= weights[i]; if (r <= 0) return items[i]; }
+    return items[items.length - 1];
+  }
+  const missWeight = (key) => cfg.adaptive ? 1 + (cfg.misses[key] || 0) * 3 : 1;
+  const notRepeat = (pool) => pool.length > 1 ? pool.filter(p => `${p.s}-${p.f}` !== lastKey) : pool;
+
+  function nextQuestion() {
+    clearTimeout(timer);
+    const all = positions();
+
+    if (!isIntervalMode()) {
+      const pick = weightedPick(notRepeat(all), p => missWeight(`${p.s}-${p.f}`));
+      const pc = pcAt(pick.s, pick.f);
+      current = { ...pick, pc, answer: pc, missKey: `${pick.s}-${pick.f}` };
+      const where = current.f === 0 ? 'open' : `fret <span class="hl">${current.f}</span>`;
+      setPrompt(`<span class="hl">${STRINGS[current.s].name}</span> string, ${where} — which note?`);
+    } else {
+      const mode = MODES[cfg.mode];
+      let root, set, tones = [];
+      // Pick a random key/quality that has at least one tone inside the practice area.
+      for (let tries = 0; tries < 100 && !tones.length; tries++) {
+        root = Math.floor(Math.random() * 12);
+        set = mode.sets[Math.floor(Math.random() * mode.sets.length)];
+        tones = all.filter(p => set.ints.includes((pcAt(p.s, p.f) - root + 12) % 12));
+      }
+      const ivOf = (p) => (pcAt(p.s, p.f) - root + 12) % 12;
+      const pick = weightedPick(notRepeat(tones), p => missWeight(`${cfg.mode}:${set.id}:${ivOf(p)}`));
+      const iv = ivOf(pick);
+      current = { ...pick, pc: pcAt(pick.s, pick.f), root, set, answer: iv, missKey: `${cfg.mode}:${set.id}:${iv}` };
+      const what = mode.kind === 'chord' ? `${set.name} chord` : set.name;
+      setPrompt(`In <span class="hl">${noteName(root)} ${what}</span> — which interval?`);
+    }
+
+    lastKey = `${current.s}-${current.f}`;
     locked = false;
-    notesEl.querySelectorAll('button').forEach(b => b.className = SHARPS[b.dataset.pc].length === 1 ? 'natural' : '');
-    const where = current.f === 0 ? 'open' : `fret <span class="hl">${current.f}</span>`;
-    setPrompt(`<span class="hl">${STRINGS[current.s].name}</span> string, ${where} — which note?`);
+    answersEl.querySelectorAll('button').forEach(b => b.className = baseClass(+b.dataset.v));
     showTarget();
   }
 
   function setPrompt(html) { document.getElementById('prompt').innerHTML = html; }
 
-  function answer(pc, btn) {
-    if (locked || !current) return;
+  function answer(v, btn) {
+    if (locked || !current || !btn) return;
     locked = true;
-    const key = `${current.s}-${current.f}`;
-    const ok = pc === current.pc;
+    const key = current.missKey;
+    const ok = v === current.answer;
+    const iv = isIntervalMode();
+    const right = answerLabel(current.answer);
+    const noteInfo = iv ? ` (${noteName(current.pc)})` : '';
     session.total++;
     if (ok) {
       session.correct++; session.streak++;
       if (session.streak > cfg.best) cfg.best = session.streak;
-      if (cfg.misses[key]) { cfg.misses[key] = Math.max(0, cfg.misses[key] - 1); if (!cfg.misses[key]) delete cfg.misses[key]; }
+      if (cfg.misses[key]) { cfg.misses[key]--; if (!cfg.misses[key]) delete cfg.misses[key]; }
       btn.classList.add('good');
-      showTarget('good', noteName(current.pc));
-      setPrompt(`✓ Correct — <span class="hl">${noteName(current.pc)}</span>`);
+      showTarget('good');
+      setPrompt(`✓ Correct — <span class="hl">${right}</span>${noteInfo}`);
       if (navigator.vibrate) navigator.vibrate(15);
     } else {
       session.streak = 0;
       cfg.misses[key] = Math.min(5, (cfg.misses[key] || 0) + 1);
       btn.classList.add('bad');
-      notesEl.querySelector(`button[data-pc="${current.pc}"]`).classList.add('reveal');
-      showTarget('bad', noteName(current.pc));
-      setPrompt(`✗ That was <span class="hl">${noteName(current.pc)}</span>, not ${noteName(pc)}`);
+      answersEl.querySelector(`button[data-v="${current.answer}"]`).classList.add('reveal');
+      showTarget('bad');
+      setPrompt(`✗ That was <span class="hl">${right}</span>${noteInfo}, not ${answerLabel(v)}`);
       if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
     }
     save();
     updateStats();
-    setTimeout(nextQuestion, ok ? 750 : 1700);
+    // Interval modes reveal the whole shape, so leave a bit more time to look at it.
+    const extra = iv && cfg.showShape ? 700 : 0;
+    timer = setTimeout(nextQuestion, (ok ? 750 : 1700) + extra);
   }
 
   function updateStats() {
@@ -342,11 +456,28 @@
   // ---------- Keyboard support (desktop) ----------
   document.addEventListener('keydown', (e) => {
     if (document.getElementById('settings').open) return;
-    const k = e.key.toUpperCase();
-    const base = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[k];
+    if (isIntervalMode()) {
+      // 1..8 pick the n-th interval button; R picks the root
+      const list = choices();
+      let v;
+      if (e.key.toUpperCase() === 'R') v = 0;
+      else if (/^[1-9]$/.test(e.key) && +e.key <= list.length) v = list[+e.key - 1];
+      if (v === undefined) return;
+      answer(v, answersEl.querySelector(`button[data-v="${v}"]`));
+      return;
+    }
+    const base = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[e.key.toUpperCase()];
     if (base === undefined) return;
-    const pc = (base + (e.shiftKey ? 1 : 0) + 12) % 12;
-    answer(pc, notesEl.querySelector(`button[data-pc="${pc}"]`));
+    const pc = (base + (e.shiftKey ? 1 : 0)) % 12;
+    answer(pc, answersEl.querySelector(`button[data-v="${pc}"]`));
+  });
+
+  // ---------- Mode switch ----------
+  document.getElementById('modes').addEventListener('click', (e) => {
+    const m = e.target.closest('button')?.dataset.mode;
+    if (!m || m === cfg.mode) return;
+    cfg.mode = m; lastKey = null;
+    save(); drawModes(); drawButtons(); nextQuestion();
   });
 
   // ---------- Settings ----------
@@ -367,11 +498,10 @@
     document.getElementById('fretMaxVal').textContent = cfg.fretMax;
     document.querySelector(`input[name=naming][value=${cfg.naming}]`).checked = true;
     document.getElementById('adaptive').checked = cfg.adaptive;
+    document.getElementById('showShape').checked = cfg.showShape;
   }
 
-  function applySettings() {
-    save(); drawBoard(); drawButtons(); nextQuestion();
-  }
+  function applySettings() { save(); drawBoard(); drawButtons(); nextQuestion(); }
 
   chipsEl.addEventListener('change', (e) => {
     const s = +e.target.dataset.s;
@@ -393,6 +523,9 @@
     cfg.naming = r.value; applySettings();
   }));
   document.getElementById('adaptive').addEventListener('change', (e) => { cfg.adaptive = e.target.checked; save(); });
+  document.getElementById('showShape').addEventListener('change', (e) => {
+    cfg.showShape = e.target.checked; save(); if (!locked) showTarget();
+  });
   document.getElementById('settingsBtn').addEventListener('click', () => { syncSettingsUI(); dlg.showModal(); });
   document.getElementById('closeSettings').addEventListener('click', () => dlg.close());
   document.getElementById('resetStats').addEventListener('click', () => {
@@ -401,6 +534,8 @@
   });
 
   // ---------- Start ----------
+  if (!['notes', 'chords', 'scales'].includes(cfg.mode)) cfg.mode = 'notes';
+  drawModes();
   drawBoard();
   drawButtons();
   updateStats();
