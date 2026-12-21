@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#1b1410">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Mandolin Fretboard Trainer</title>
+<style>
+  :root {
+    --bg: #1b1410;
+    --panel: #2a1f18;
+    --wood: #3b2416;
+    --wood-2: #4a2e1c;
+    --fret: #c9c4b8;
+    --string: #e7d9b8;
+    --text: #f3ebdd;
+    --muted: #b3a48f;
+    --accent: #f2a93b;
+    --good: #4cc38a;
+    --bad: #e5534b;
+    --btn: #3a2c22;
+    --btn-hi: #4b392c;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; }
+  body { display: flex; flex-direction: column; height: 100dvh;
+    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+             max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    gap: 6px; user-select: none; -webkit-user-select: none; }
+
+  header { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; min-height: 36px; }
+  .prompt { flex: 1; font-size: clamp(15px, 4.2vh, 22px); font-weight: 600; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  .prompt .hl { color: var(--accent); }
+  .stats { display: flex; gap: 12px; font-size: clamp(12px, 3.4vh, 15px); color: var(--muted);
+    font-variant-numeric: tabular-nums; }
+  .stats b { color: var(--text); }
+  .icon-btn { background: var(--btn); color: var(--text); border: 0; border-radius: 8px;
+    width: 36px; height: 36px; font-size: 18px; cursor: pointer; flex: 0 0 auto; }
+
+  .board-wrap { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  svg#board { width: 100%; height: 100%; max-height: 100%; display: block; }
+
+  .notes { flex: 0 0 auto; display: grid; grid-template-columns: repeat(12, 1fr); gap: 5px; }
+  .notes button { background: var(--btn); color: var(--text); border: 0; border-radius: 9px;
+    height: clamp(40px, 13vh, 60px); font-size: clamp(14px, 4.2vh, 20px); font-weight: 600;
+    cursor: pointer; padding: 0 2px; line-height: 1.05; transition: background .12s, transform .06s; }
+  .notes button.natural { background: var(--btn-hi); }
+  .notes button:active { transform: scale(.95); }
+  .notes button.good { background: var(--good) !important; color: #0c2418; }
+  .notes button.bad { background: var(--bad) !important; color: #fff; }
+  .notes button.reveal { outline: 3px solid var(--good); outline-offset: -3px; }
+  .notes.both button { font-size: clamp(11px, 3.4vh, 16px); }
+
+  /* Narrow screens (portrait phones): two rows of note buttons */
+  @media (max-width: 640px) {
+    .notes { grid-template-columns: repeat(6, 1fr); }
+  }
+  .rotate-hint { display: none; text-align: center; font-size: 13px; color: var(--muted); padding: 2px; }
+  @media (orientation: portrait) and (max-width: 700px) {
+    .rotate-hint { display: block; }
+    header { flex-wrap: wrap; }
+    .prompt { flex-basis: 100%; order: 3; white-space: normal; }
+    .board-wrap { flex: 0 1 auto; }
+  }
+
+  /* Board graphics */
+  .target { fill: var(--accent); stroke: #fff; stroke-width: 3; }
+  .target.good { fill: var(--good); }
+  .target.bad { fill: var(--bad); }
+  .pulse { fill: none; stroke: var(--accent); stroke-width: 3; animation: pulse 1.3s ease-out infinite;
+    transform-box: fill-box; transform-origin: center; }
+  @keyframes pulse { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(2.2); } }
+  @media (prefers-reduced-motion: reduce) { .pulse { animation: none; opacity: .5; } }
+  .answer-label { fill: #fff; font-weight: 700; font-size: 17px; text-anchor: middle; dominant-baseline: central; }
+  .fretnum { fill: var(--muted); font-size: 15px; text-anchor: middle; }
+  .strname { fill: var(--muted); font-size: 15px; text-anchor: middle; dominant-baseline: central; font-weight: 600; }
+
+  /* Settings panel */
+  dialog { background: var(--panel); color: var(--text); border: 0; border-radius: 14px; padding: 16px 18px;
+    width: min(560px, 94vw); max-height: 92dvh; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog h2 { margin: 0 0 10px; font-size: 18px; }
+  .row { display: flex; align-items: center; gap: 10px; margin: 10px 0; flex-wrap: wrap; }
+  .row > label:first-child { min-width: 110px; color: var(--muted); font-size: 14px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { position: relative; }
+  .chip input { position: absolute; opacity: 0; inset: 0; }
+  .chip span { display: inline-block; padding: 7px 12px; border-radius: 999px; background: var(--btn); font-size: 14px; }
+  .chip input:checked + span { background: var(--accent); color: #2a1a05; font-weight: 600; }
+  input[type=range] { flex: 1; accent-color: var(--accent); }
+  .dialog-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 14px; }
+  .dialog-actions button { background: var(--btn); color: var(--text); border: 0; border-radius: 8px; padding: 9px 14px; font-size: 14px; cursor: pointer; }
+  .dialog-actions button.primary { background: var(--accent); color: #2a1a05; font-weight: 600; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="prompt" id="prompt">What note is this?</div>
+    <div class="stats">
+      <span>✓ <b id="sCorrect">0</b>/<b id="sTotal">0</b></span>
+      <span>Streak <b id="sStreak">0</b></span>
+      <span>Best <b id="sBest">0</b></span>
+    </div>
+    <button class="icon-btn" id="settingsBtn" aria-label="Settings">⚙︎</button>
+  </header>
+
+  <div class="rotate-hint">↻ Rotate your phone to landscape for the best view</div>
+
+  <div class="board-wrap">
+    <svg id="board" viewBox="0 0 1000 270" preserveAspectRatio="xMidYMid meet" aria-label="Mandolin fretboard"></svg>
+  </div>
+
+  <div class="notes" id="notes"></div>
+
+  <dialog id="settings">
+    <h2>Practice settings</h2>
+    <div class="row">
+      <label>Strings</label>
+      <div class="chips" id="stringChips"></div>
+    </div>
+    <div class="row">
+      <label for="fretMin">Lowest fret: <b id="fretMinVal"></b></label>
+      <input type="range" id="fretMin" min="0" max="15" step="1">
+    </div>
+    <div class="row">
+      <label for="fretMax">Highest fret: <b id="fretMaxVal"></b></label>
+      <input type="range" id="fretMax" min="0" max="15" step="1">
+    </div>
+    <div class="row">
+      <label>Note names</label>
+      <div class="chips">
+        <label class="chip"><input type="radio" name="naming" value="sharp"><span>Sharps ♯</span></label>
+        <label class="chip"><input type="radio" name="naming" value="flat"><span>Flats ♭</span></label>
+        <label class="chip"><input type="radio" name="naming" value="both"><span>Both</span></label>
+      </div>
+    </div>
+    <div class="row">
+      <label>Focus</label>
+      <div class="chips">
+        <label class="chip"><input type="checkbox" id="adaptive"><span>Repeat my mistakes more often</span></label>
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button id="resetStats">Reset stats</button>
+      <button class="primary" id="closeSettings">Done</button>
+    </div>
+  </dialog>
+
+<script>
+(() => {
+  // ---------- Music data ----------
+  const SHARPS = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+  const FLATS  = ['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'];
+  // Mandolin courses, displayed top-to-bottom like tab: high E on top, low G at bottom.
+  // value = pitch class of the open string; octave used only for labels.
+  const STRINGS = [
+    { name: 'E', open: 4, octave: 5 },
+    { name: 'A', open: 9, octave: 4 },
+    { name: 'D', open: 2, octave: 4 },
+    { name: 'G', open: 7, octave: 3 },
+  ];
+  const FRETS = 15;
+  const INLAYS = [3, 5, 7, 10, 15];
+  const DOUBLE_INLAY = 12;
+
+  // ---------- State ----------
+  const STORE = 'mandolin-trainer-v1';
+  const defaults = {
+    strings: [true, true, true, true],
+    fretMin: 0, fretMax: 15,
+    naming: 'sharp',
+    adaptive: true,
+    best: 0,
+    misses: {}, // "s-f" -> weight
+  };
+  let cfg = Object.assign({}, defaults, JSON.parse(localStorage.getItem(STORE) || '{}'));
+  const save = () => localStorage.setItem(STORE, JSON.stringify(cfg));
+  let session = { correct: 0, total: 0, streak: 0 };
+  let current = null;   // { s, f, pc }
+  let locked = false;
+  let lastKey = null;
+
+  const noteName = (pc) => {
+    if (cfg.naming === 'flat') return FLATS[pc];
+    if (cfg.naming === 'both' && SHARPS[pc] !== FLATS[pc]) return SHARPS[pc] + '/' + FLATS[pc];
+    return SHARPS[pc];
+  };
+
+  // ---------- Fretboard geometry (SVG units) ----------
+  const NUT_X = 70, END_X = 985, TOP = 28, BOTTOM = 222;
+  const scale = (n) => (1 - Math.pow(2, -n / 12)) / (1 - Math.pow(2, -FRETS / 12));
+  const fretX = (n) => NUT_X + (END_X - NUT_X) * scale(n);
+  const noteX = (f) => f === 0 ? NUT_X - 26 : (fretX(f - 1) + fretX(f)) / 2;
+  const stringY = (s) => TOP + 16 + s * ((BOTTOM - TOP - 32) / (STRINGS.length - 1));
+
+  const svg = document.getElementById('board');
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, parent = svg) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    parent.appendChild(e);
+    return e;
+  };
+
+  function drawBoard() {
+    svg.innerHTML = '';
+    const defs = el('defs', {});
+    const grad = el('linearGradient', { id: 'wood', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+    el('stop', { offset: '0', 'stop-color': '#4a2e1c' }, grad);
+    el('stop', { offset: '.5', 'stop-color': '#3b2416' }, grad);
+    el('stop', { offset: '1', 'stop-color': '#4a2e1c' }, grad);
+
+    // Board
+    el('rect', { x: NUT_X, y: TOP, width: END_X - NUT_X, height: BOTTOM - TOP, fill: 'url(#wood)', rx: 3 });
+    // Dim frets outside practice range
+    if (cfg.fretMin > 0 || cfg.fretMax < FRETS) {
+      const lo = cfg.fretMin === 0 ? NUT_X : fretX(cfg.fretMin - 1);
+      const hi = fretX(cfg.fretMax);
+      if (lo > NUT_X) el('rect', { x: NUT_X, y: TOP, width: lo - NUT_X, height: BOTTOM - TOP, fill: 'rgba(0,0,0,.45)' });
+      if (hi < END_X) el('rect', { x: hi, y: TOP, width: END_X - hi, height: BOTTOM - TOP, fill: 'rgba(0,0,0,.45)' });
+    }
+    // Inlays
+    const midY = (TOP + BOTTOM) / 2;
+    for (const f of INLAYS) el('circle', { cx: noteX(f), cy: midY, r: 7, fill: '#e9e2d0', opacity: .85 });
+    el('circle', { cx: noteX(DOUBLE_INLAY), cy: stringY(0.5) + 6, r: 7, fill: '#e9e2d0', opacity: .85 });
+    el('circle', { cx: noteX(DOUBLE_INLAY), cy: stringY(2.5) - 6, r: 7, fill: '#e9e2d0', opacity: .85 });
+    // Frets
+    for (let f = 1; f <= FRETS; f++) {
+      el('line', { x1: fretX(f), y1: TOP, x2: fretX(f), y2: BOTTOM, stroke: 'var(--fret)', 'stroke-width': 3 });
+      el('text', { x: noteX(f), y: BOTTOM + 24, class: 'fretnum' }).textContent = f;
+    }
+    el('text', { x: noteX(0), y: BOTTOM + 24, class: 'fretnum' }).textContent = '0';
+    // Nut
+    el('rect', { x: NUT_X - 7, y: TOP - 2, width: 9, height: BOTTOM - TOP + 4, fill: '#efe6cf', rx: 2 });
+    // Strings: doubled courses, thicker toward the bass
+    STRINGS.forEach((st, s) => {
+      const y = stringY(s);
+      const w = 1.2 + s * 0.55;
+      const dim = !cfg.strings[s];
+      for (const off of [-3.2, 3.2]) {
+        el('line', { x1: NUT_X - 40, y1: y + off, x2: END_X, y2: y + off,
+          stroke: 'var(--string)', 'stroke-width': w, opacity: dim ? .25 : .95 });
+      }
+      el('text', { x: 14, y, class: 'strname', opacity: dim ? .35 : 1 }).textContent = st.name;
+    });
+    markerLayer = el('g', {});
+  }
+  let markerLayer;
+
+  function showTarget(state, label) {
+    markerLayer.innerHTML = '';
+    if (!current) return;
+    const cx = noteX(current.f), cy = stringY(current.s);
+    if (!state) el('circle', { cx, cy, r: 15, class: 'pulse' }, markerLayer);
+    el('circle', { cx, cy, r: label ? 19 : 14, class: 'target' + (state ? ' ' + state : '') }, markerLayer);
+    if (label) el('text', { x: cx, y: cy, class: 'answer-label' }, markerLayer).textContent = label.replace('/', '\u200a/\u200a');
+  }
+
+  // ---------- Note buttons ----------
+  const notesEl = document.getElementById('notes');
+  function drawButtons() {
+    notesEl.innerHTML = '';
+    notesEl.classList.toggle('both', cfg.naming === 'both');
+    for (let pc = 0; pc < 12; pc++) {
+      const b = document.createElement('button');
+      b.dataset.pc = pc;
+      b.className = SHARPS[pc].length === 1 ? 'natural' : '';
+      b.innerHTML = cfg.naming === 'both' && SHARPS[pc] !== FLATS[pc]
+        ? SHARPS[pc] + '<br>' + FLATS[pc] : noteName(pc);
+      b.addEventListener('click', () => answer(pc, b));
+      notesEl.appendChild(b);
+    }
+  }
+
+  // ---------- Quiz logic ----------
+  function positions() {
+    const out = [];
+    STRINGS.forEach((_, s) => {
+      if (!cfg.strings[s]) return;
+      for (let f = cfg.fretMin; f <= cfg.fretMax; f++) out.push({ s, f });
+    });
+    return out;
+  }
+
+  function nextQuestion() {
+    let pool = positions();
+    if (pool.length > 1) pool = pool.filter(p => `${p.s}-${p.f}` !== lastKey);
+    const weights = pool.map(p => cfg.adaptive ? 1 + (cfg.misses[`${p.s}-${p.f}`] || 0) * 3 : 1);
+    let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+    let pick = pool[0];
+    for (let i = 0; i < pool.length; i++) { r -= weights[i]; if (r <= 0) { pick = pool[i]; break; } }
+    current = { ...pick, pc: (STRINGS[pick.s].open + pick.f) % 12 };
+    lastKey = `${pick.s}-${pick.f}`;
+    locked = false;
+    notesEl.querySelectorAll('button').forEach(b => b.className = SHARPS[b.dataset.pc].length === 1 ? 'natural' : '');
+    const where = current.f === 0 ? 'open' : `fret <span class="hl">${current.f}</span>`;
+    setPrompt(`<span class="hl">${STRINGS[current.s].name}</span> string, ${where} — which note?`);
+    showTarget();
+  }
+
+  function setPrompt(html) { document.getElementById('prompt').innerHTML = html; }
+
+  function answer(pc, btn) {
+    if (locked || !current) return;
+    locked = true;
+    const key = `${current.s}-${current.f}`;
+    const ok = pc === current.pc;
+    session.total++;
+    if (ok) {
+      session.correct++; session.streak++;
+      if (session.streak > cfg.best) cfg.best = session.streak;
+      if (cfg.misses[key]) { cfg.misses[key] = Math.max(0, cfg.misses[key] - 1); if (!cfg.misses[key]) delete cfg.misses[key]; }
+      btn.classList.add('good');
+      showTarget('good', noteName(current.pc));
+      setPrompt(`✓ Correct — <span class="hl">${noteName(current.pc)}</span>`);
+      if (navigator.vibrate) navigator.vibrate(15);
+    } else {
+      session.streak = 0;
+      cfg.misses[key] = Math.min(5, (cfg.misses[key] || 0) + 1);
+      btn.classList.add('bad');
+      notesEl.querySelector(`button[data-pc="${current.pc}"]`).classList.add('reveal');
+      showTarget('bad', noteName(current.pc));
+      setPrompt(`✗ That was <span class="hl">${noteName(current.pc)}</span>, not ${noteName(pc)}`);
+      if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
+    }
+    save();
+    updateStats();
+    setTimeout(nextQuestion, ok ? 750 : 1700);
+  }
+
+  function updateStats() {
+    document.getElementById('sCorrect').textContent = session.correct;
+    document.getElementById('sTotal').textContent = session.total;
+    document.getElementById('sStreak').textContent = session.streak;
+    document.getElementById('sBest').textContent = cfg.best;
+  }
+
+  // ---------- Keyboard support (desktop) ----------
+  document.addEventListener('keydown', (e) => {
+    if (document.getElementById('settings').open) return;
+    const k = e.key.toUpperCase();
+    const base = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[k];
+    if (base === undefined) return;
+    const pc = (base + (e.shiftKey ? 1 : 0) + 12) % 12;
+    answer(pc, notesEl.querySelector(`button[data-pc="${pc}"]`));
+  });
+
+  // ---------- Settings ----------
+  const dlg = document.getElementById('settings');
+  const chipsEl = document.getElementById('stringChips');
+  STRINGS.forEach((st, s) => {
+    const lab = document.createElement('label');
+    lab.className = 'chip';
+    lab.innerHTML = `<input type="checkbox" data-s="${s}"><span>${st.name}</span>`;
+    chipsEl.appendChild(lab);
+  });
+  const fretMin = document.getElementById('fretMin'), fretMax = document.getElementById('fretMax');
+
+  function syncSettingsUI() {
+    chipsEl.querySelectorAll('input').forEach(i => i.checked = cfg.strings[i.dataset.s]);
+    fretMin.value = cfg.fretMin; fretMax.value = cfg.fretMax;
+    document.getElementById('fretMinVal').textContent = cfg.fretMin;
+    document.getElementById('fretMaxVal').textContent = cfg.fretMax;
+    document.querySelector(`input[name=naming][value=${cfg.naming}]`).checked = true;
+    document.getElementById('adaptive').checked = cfg.adaptive;
+  }
+
+  function applySettings() {
+    save(); drawBoard(); drawButtons(); nextQuestion();
+  }
+
+  chipsEl.addEventListener('change', (e) => {
+    const s = +e.target.dataset.s;
+    cfg.strings[s] = e.target.checked;
+    if (!cfg.strings.some(Boolean)) { cfg.strings[s] = true; e.target.checked = true; }
+    applySettings();
+  });
+  fretMin.addEventListener('input', () => {
+    cfg.fretMin = +fretMin.value;
+    if (cfg.fretMax < cfg.fretMin) cfg.fretMax = cfg.fretMin;
+    syncSettingsUI(); applySettings();
+  });
+  fretMax.addEventListener('input', () => {
+    cfg.fretMax = +fretMax.value;
+    if (cfg.fretMin > cfg.fretMax) cfg.fretMin = cfg.fretMax;
+    syncSettingsUI(); applySettings();
+  });
+  document.querySelectorAll('input[name=naming]').forEach(r => r.addEventListener('change', () => {
+    cfg.naming = r.value; applySettings();
+  }));
+  document.getElementById('adaptive').addEventListener('change', (e) => { cfg.adaptive = e.target.checked; save(); });
+  document.getElementById('settingsBtn').addEventListener('click', () => { syncSettingsUI(); dlg.showModal(); });
+  document.getElementById('closeSettings').addEventListener('click', () => dlg.close());
+  document.getElementById('resetStats').addEventListener('click', () => {
+    cfg.best = 0; cfg.misses = {}; session = { correct: 0, total: 0, streak: 0 };
+    save(); updateStats();
+  });
+
+  // ---------- Start ----------
+  drawBoard();
+  drawButtons();
+  updateStats();
+  nextQuestion();
+})();
+</script>
+</body>
+</html>
