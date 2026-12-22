@@ -86,7 +86,6 @@
   .shape-label { fill: var(--text); font-size: 13px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
   .answer-label { fill: #fff; font-weight: 700; font-size: 17px; text-anchor: middle; dominant-baseline: central; }
   .fretnum { fill: var(--muted); font-size: 15px; text-anchor: middle; }
-  .strname { fill: var(--muted); font-size: 15px; text-anchor: middle; dominant-baseline: central; font-weight: 600; }
 
   /* Settings panel */
   dialog { background: var(--panel); color: var(--text); border: 0; border-radius: 14px; padding: 16px 18px;
@@ -295,7 +294,6 @@
         el('line', { x1: NUT_X - 40, y1: y + off, x2: END_X, y2: y + off,
           stroke: 'var(--string)', 'stroke-width': w, opacity: dim ? .25 : .95 });
       }
-      el('text', { x: 14, y, class: 'strname', opacity: dim ? .35 : 1 }).textContent = st.name;
     });
     markerLayer = el('g', {});
   }
