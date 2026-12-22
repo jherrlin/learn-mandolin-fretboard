@@ -43,10 +43,16 @@
   .icon-btn { background: var(--btn); color: var(--text); border: 0; border-radius: 8px;
     width: 36px; height: 36px; font-size: 18px; cursor: pointer; flex: 0 0 auto; }
 
-  .modes { display: flex; background: var(--btn); border-radius: 9px; padding: 3px; flex: 0 0 auto; }
-  .modes button { background: transparent; color: var(--muted); border: 0; border-radius: 7px;
-    padding: 0 10px; height: 30px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .menu { position: relative; flex: 0 0 auto; }
+  .menu-btn { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 0; border-radius: 8px;
+    background: var(--btn); color: var(--text); font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  .menu-btn svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .modes { position: absolute; top: calc(100% + 6px); left: 0; z-index: 10; min-width: 180px; padding: 5px;
+    background: var(--panel); border: 1px solid var(--btn-hi); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+  .modes button { display: block; width: 100%; height: 44px; padding: 0 12px; border: 0; border-radius: 8px; text-align: left;
+    background: transparent; color: var(--text); font-size: 15px; font-weight: 600; cursor: pointer; }
   .modes button.on { background: var(--accent); color: #2a1a05; }
+  @media (hover: hover) { .modes button:not(.on):hover { background: var(--btn); } }
 
   .board-wrap { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; }
   svg#board { width: 100%; height: 100%; max-height: 100%; display: block; }
@@ -63,7 +69,7 @@
   .answers.both button { font-size: clamp(11px, 3.4vh, 16px); }
   .answers button small { display: block; font-size: clamp(9px, 2.6vh, 12px); font-weight: 500; opacity: .7; margin-top: 2px; }
 
-  .answers.stops { display: none; } /* answered by tapping the fretboard */
+  .answers.stops, .answers.find { display: none; } /* answered by tapping the fretboard */
 
   /* Narrow screens (portrait phones): two rows of note buttons */
   @media (max-width: 640px) {
@@ -76,10 +82,6 @@
     .board-wrap { flex: 0 1 auto; }
     header { flex-wrap: wrap; }
     .timer { flex-basis: 100%; order: 3; }
-  }
-
-  @media (max-width: 760px) {
-    .modes button { padding: 0 6px; font-size: 13px; }
   }
 
   /* Board graphics */
@@ -121,11 +123,18 @@
 </head>
 <body>
   <header>
-    <div class="modes" id="modes" role="tablist">
-      <button data-mode="notes">Notes</button>
-      <button data-mode="chords">Chords</button>
-      <button data-mode="scales">Scales</button>
-      <button data-mode="stops">Double stops</button>
+    <div class="menu" id="menu">
+      <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="modes">
+        <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 4h14M2 9h14M2 14h14"/></svg>
+        <span id="modeName">Notes</span>
+      </button>
+      <div class="modes" id="modes" hidden>
+        <button data-mode="notes">Notes</button>
+        <button data-mode="chords">Chords</button>
+        <button data-mode="scales">Scales</button>
+        <button data-mode="stops">Double stops</button>
+        <button data-mode="find">Find all</button>
+      </div>
     </div>
     <div class="timer">
       <span class="key" id="key"></span>
@@ -245,7 +254,8 @@
   };
   let cfg = Object.assign({}, defaults, JSON.parse(localStorage.getItem(STORE) || '{}'));
   const save = () => localStorage.setItem(STORE, JSON.stringify(cfg));
-  let session = { correct: 0, total: 0, streak: 0, ms: 0 };
+  let session = { correct: 0, total: 0, streak: 0, times: {} };
+  // session.times: mode -> { ms, n }, for the average answer time per view
   let current = null;   // { s, f, pc, answer, missKey, root?, set? }
   let locked = false;
   let lastKey = null;
@@ -259,6 +269,8 @@
   const pcAt = (s, f) => (STRINGS[s].open + f) % 12;
   const isIntervalMode = () => cfg.mode in MODES; // chords and scales
   const isStopsMode = () => cfg.mode === 'stops';
+  const isFindMode = () => cfg.mode === 'find';
+  const isBoardMode = () => isStopsMode() || isFindMode(); // answered by tapping the fretboard
   const answerLabel = (v) => isIntervalMode() ? INTERVALS[v].label : noteName(v);
 
   // ---------- Fretboard geometry (SVG units) ----------
@@ -325,6 +337,7 @@
     markerLayer.innerHTML = '';
     if (!current) return;
     if (isStopsMode()) return showStop();
+    if (isFindMode()) return showFind();
     const revealed = !!state;
 
     // Other chord/scale tones in the practice area
@@ -349,6 +362,28 @@
     }
   }
 
+  // Tappable areas on one string
+  function drawHits(s, from, to) {
+    for (let n = from; n <= to; n++) {
+      const x = n === 0 ? NUT_X - 40 : fretX(n - 1);
+      el('rect', { x, y: stringY(s) - 27, width: fretX(n) - x, height: 54, class: 'hit', 'data-string': s, 'data-fret': n }, markerLayer);
+    }
+  }
+
+  // Find all: the tones tapped so far, right and wrong
+  function showFind() {
+    markerLayer.innerHTML = '';
+    const { pc, spots, tapped } = current;
+    const found = tapped.filter(p => pcAt(p.s, p.f) === pc).length;
+    document.getElementById('key').textContent = `Find all ${noteName(pc)} ${found}/${spots}`;
+    if (found < spots) cfg.strings.forEach((on, s) => { if (on) drawHits(s, cfg.fretMin, cfg.fretMax); });
+    for (const { s, f } of tapped) {
+      const ok = pcAt(s, f) === pc, cx = noteX(f), cy = stringY(s);
+      el('circle', { cx, cy, r: 19, class: 'target ' + (ok ? 'good' : 'bad') }, markerLayer);
+      el('text', { x: cx, y: cy, class: 'answer-label' }, markerLayer).textContent = ok ? noteName(pc).replace('/', '\u200a/\u200a') : '✗';
+    }
+  }
+
   // Double stops. tapped: undefined (asking) | the fret chosen on the answer string
   function showStop(tapped) {
     markerLayer.innerHTML = '';
@@ -365,10 +400,7 @@
     if (!revealed) {
       el('circle', { cx: noteX(f), cy: stringY(s), r: 15, class: 'pulse' }, markerLayer);
       dot(s, f, '');
-      for (let n = 0; n <= FRETS; n++) {
-        const x = n === 0 ? NUT_X - 40 : fretX(n - 1);
-        el('rect', { x, y: stringY(s2) - 27, width: fretX(n) - x, height: 54, class: 'hit', 'data-fret': n }, markerLayer);
-      }
+      drawHits(s2, 0, FRETS);
       return;
     }
     dot(s, f, '', 'R');
@@ -382,7 +414,7 @@
   // ---------- Answer buttons ----------
   const answersEl = document.getElementById('answers');
   function choices() {
-    if (isStopsMode()) return [];
+    if (isBoardMode()) return [];
     return isIntervalMode() ? MODES[cfg.mode].choices : [...Array(12).keys()];
   }
 
@@ -410,7 +442,12 @@
   }
 
   function drawModes() {
-    document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.mode === cfg.mode));
+    document.querySelectorAll('#modes button').forEach(b => {
+      const on = b.dataset.mode === cfg.mode;
+      b.classList.toggle('on', on);
+      if (on) { b.setAttribute('aria-current', 'true'); document.getElementById('modeName').textContent = b.textContent; }
+      else b.removeAttribute('aria-current');
+    });
   }
 
   // ---------- Quiz logic ----------
@@ -430,8 +467,10 @@
     return items[items.length - 1];
   }
   const missWeight = (key) => cfg.adaptive ? 1 + (cfg.misses[key] || 0) * 3 : 1;
+  // Find all asks about a tone, the other views about a position.
+  const questionKey = (q) => isFindMode() ? `pc-${q.pc}` : `${q.s}-${q.f}`;
   const notRepeat = (pool) => {
-    const rest = pool.filter(p => `${p.s}-${p.f}` !== lastKey);
+    const rest = pool.filter(p => questionKey(p) !== lastKey);
     return rest.length ? rest : pool;
   };
 
@@ -457,6 +496,10 @@
       // No neighbouring strings selected: let the answer fall outside the practice area.
       if (!pool.length) pool = stopsFrom(all, () => true);
       current = weightedPick(notRepeat(pool), p => missWeight(p.missKey));
+    } else if (isFindMode()) {
+      const pcs = all.map(p => pcAt(p.s, p.f));
+      const pool = [...new Set(pcs)].map(pc => ({ pc, spots: pcs.filter(x => x === pc).length, missKey: `find:${pc}` }));
+      current = { ...weightedPick(notRepeat(pool), p => missWeight(p.missKey)), tapped: [] };
     } else if (!isIntervalMode()) {
       const pick = weightedPick(notRepeat(all), p => missWeight(`${p.s}-${p.f}`));
       const pc = pcAt(pick.s, pick.f);
@@ -477,11 +520,12 @@
     }
 
     // Key and chord/scale, e.g. "A minor pentatonic", or the double stop question; empty in Notes mode.
+    // Find all writes its own title in showFind, since it includes the count.
     let title = '';
     if (isIntervalMode()) title = `${noteName(current.root)} ${current.set.name}`;
     else if (isStopsMode()) title = INTERVALS[current.answer].name.replace(/^./, c => c.toUpperCase()) + ' from this tone?';
     document.getElementById('key').textContent = title;
-    lastKey = `${current.s}-${current.f}`;
+    lastKey = questionKey(current);
     locked = false;
     answersEl.querySelectorAll('button').forEach(b => b.className = baseClass(+b.dataset.v));
     showTarget();
@@ -533,14 +577,27 @@
   }
   svg.addEventListener('click', (e) => {
     const hit = e.target.closest('.hit');
-    if (hit) answerStop(+hit.dataset.fret);
+    if (!hit) return;
+    if (isFindMode()) tapFind(+hit.dataset.string, +hit.dataset.fret);
+    else answerStop(+hit.dataset.fret);
   });
+
+  // The question is done when every spot is found; it counts as correct if there were no wrong taps.
+  function tapFind(s, f) {
+    if (locked || !current || current.tapped.some(p => p.s === s && p.f === f)) return;
+    current.tapped.push({ s, f });
+    showFind();
+    const right = current.tapped.filter(p => pcAt(p.s, p.f) === current.pc).length;
+    if (right === current.spots) settle(right === current.tapped.length, 700);
+    else if (pcAt(s, f) !== current.pc && navigator.vibrate) navigator.vibrate([40, 40, 40]);
+  }
 
   // Record the result, then move on after a pause.
   function settle(ok, extra) {
     locked = true;
     syncClock();
-    session.ms += elapsed;
+    const time = session.times[cfg.mode] ??= { ms: 0, n: 0 };
+    time.ms += elapsed; time.n++;
     session.total++;
     const key = current.missKey;
     if (ok) {
@@ -563,12 +620,13 @@
     document.getElementById('sTotal').textContent = session.total;
     document.getElementById('sStreak').textContent = session.streak;
     document.getElementById('sBest').textContent = cfg.best;
-    document.getElementById('sAvg').textContent = session.total ? formatTime(session.ms / session.total) : '–';
+    const time = session.times[cfg.mode];
+    document.getElementById('sAvg').textContent = time ? formatTime(time.ms / time.n) : '–';
   }
 
   // ---------- Keyboard support (desktop) ----------
   document.addEventListener('keydown', (e) => {
-    if (document.getElementById('settings').open || isStopsMode()) return;
+    if (document.getElementById('settings').open || !modesEl.hidden || isBoardMode()) return;
     if (isIntervalMode()) {
       // 1..8 pick the n-th interval button; R picks the root
       const list = choices();
@@ -586,11 +644,28 @@
   });
 
   // ---------- Mode switch ----------
-  document.getElementById('modes').addEventListener('click', (e) => {
+  const modesEl = document.getElementById('modes'), menuBtn = document.getElementById('menuBtn');
+  function toggleMenu(open) {
+    modesEl.hidden = !open;
+    menuBtn.setAttribute('aria-expanded', open);
+  }
+  menuBtn.addEventListener('click', () => toggleMenu(modesEl.hidden));
+  // A tap outside only closes the menu, so it can't answer a question by accident.
+  document.addEventListener('click', (e) => {
+    if (modesEl.hidden || document.getElementById('menu').contains(e.target)) return;
+    e.stopPropagation(); e.preventDefault();
+    toggleMenu(false);
+  }, true);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !modesEl.hidden) { toggleMenu(false); menuBtn.focus(); }
+  });
+  modesEl.addEventListener('click', (e) => {
     const m = e.target.closest('button')?.dataset.mode;
-    if (!m || m === cfg.mode) return;
+    if (!m) return;
+    toggleMenu(false);
+    if (m === cfg.mode) return;
     cfg.mode = m; lastKey = null;
-    save(); drawModes(); drawButtons(); nextQuestion();
+    save(); drawModes(); drawButtons(); updateStats(); nextQuestion();
   });
 
   // ---------- Settings ----------
@@ -643,12 +718,12 @@
   dlg.addEventListener('close', syncClock);
   document.getElementById('closeSettings').addEventListener('click', () => dlg.close());
   document.getElementById('resetStats').addEventListener('click', () => {
-    cfg.best = 0; cfg.misses = {}; session = { correct: 0, total: 0, streak: 0, ms: 0 };
+    cfg.best = 0; cfg.misses = {}; session = { correct: 0, total: 0, streak: 0, times: {} };
     save(); updateStats();
   });
 
   // ---------- Start ----------
-  if (!['notes', 'chords', 'scales', 'stops'].includes(cfg.mode)) cfg.mode = 'notes';
+  if (!['notes', 'chords', 'scales', 'stops', 'find'].includes(cfg.mode)) cfg.mode = 'notes';
   drawModes();
   drawBoard();
   drawButtons();
