@@ -1,0 +1,160 @@
+#+TITLE: Mandolin Fretboard Trainer
+#+STARTUP: overview
+#+OPTIONS: toc:2 num:t
+
+* Goal
+Learn the notes and intervals on the mandolin fretboard through short, timed
+quizzes. The app should work well on a phone held in landscape, and also in a
+desktop browser.
+
+* Fretboard
+- Four courses tuned G D A E, each drawn as a double string.
+- Shown like tab: high E at the top, low G at the bottom.
+- Frets 0 to 15, with fret numbers below. Fret 0 is the open string, drawn to
+  the left of the nut.
+- Inlays at frets 3, 5, 7, 10 and 15, and a double inlay at 12.
+- The string names G, D, A, E are *not* shown on the fretboard. They give too
+  much help.
+- Frets and strings outside the chosen practice area are dimmed.
+
+* Quizzes
+** Overview
+| Quiz         | Link            | Question                         | Answer by             |
+|--------------+-----------------+----------------------------------+-----------------------|
+| Notes        | =#notes=        | Which note is marked?            | Note buttons          |
+| Chords       | =#chords=       | Which interval is marked?        | Interval buttons      |
+| Scales       | =#scales=       | Which interval is marked?        | Interval buttons      |
+| Double stops | =#double-stops= | Where is the interval from here? | Tapping the fretboard |
+| Find all     | =#find-all=     | Where are all the tones named X? | Tapping the fretboard |
+
+** Notes
+- One position is marked on the fretboard.
+- Answer with one of twelve note buttons.
+- No question text. The string and fret are not named.
+
+** Chords
+- One tone of a random major or minor chord is marked.
+- The key and chord are shown, for example "A minor chord".
+- Answer buttons: R, ♭3, 3, 5. They are the same for every question.
+- The other chord tones can be shown as faint dots (see [[*Settings][Settings]]).
+
+** Scales
+- One tone of a random major or minor pentatonic scale is marked.
+- The key and scale are shown, for example "F major pentatonic".
+- Answer buttons: R, 2, ♭3, 3, 4, 5, 6, ♭7. All eight are shown for every
+  question, for both major and minor.
+- The other scale tones can be shown as faint dots (see [[*Settings][Settings]]).
+
+| Scale            | Intervals       |
+|------------------+-----------------|
+| Major pentatonic | R, 2, 3, 5, 6   |
+| Minor pentatonic | R, ♭3, 4, 5, ♭7 |
+
+** Double stops
+Double stops are two tones of a chord played together.
+
+- One tone is marked, with a question such as "Major 3rd from this tone?".
+- Two strings are highlighted: the one with the marked tone, and the one where
+  the answer is.
+- The answer is one string up or one string down, never on the same string.
+- Answer by tapping the fret on the other highlighted string.
+- The marked answer is always within reach, at most five frets away.
+- For all intervals except the octave, the same note 12 frets away on the answer
+  string also counts as correct. For the octave that would be a unison, so it is
+  wrong.
+- If no neighbouring strings are selected in the settings, the answer may fall
+  outside the practice area.
+
+Where the answer is, compared with the fret of the marked tone. "Above" and
+"below" are as shown on the screen:
+
+| Interval    | String above | String below |
+|-------------+--------------+--------------|
+| Minor 3rd   | 4 lower      | 2 lower      |
+| Major 3rd   | 3 lower      | 1 lower      |
+| Perfect 5th | same fret    | 2 higher     |
+| Octave      | 5 higher     | 5 lower      |
+
+** Find all
+- The question names a tone, for example "Find all A".
+- Tap every place on the fretboard where that tone is.
+- A counter shows how many are found, for example "2/6".
+- Correct taps turn green with the note name. Wrong taps get a red ✗.
+- The question ends when all are found. It counts as correct only if there were
+  no wrong taps.
+- Only the chosen strings and frets are included.
+
+* Feedback
+- The right answer is shown in green and a wrong one in red, on the fretboard
+  and on the buttons.
+- In Chords and Scales, the other tones get their interval names after the
+  answer, if they are set to be shown.
+- No "Correct" or "That was..." text.
+- The next question comes automatically after a short pause. The pause is longer
+  after a mistake.
+- Phones that support it vibrate: briefly for a correct answer, longer for a
+  mistake.
+
+* Timer and statistics
+- A timer shows how long the current question takes, in seconds with
+  milliseconds, for example "1.892 s".
+- It starts with each new question and stops at the answer.
+- It pauses while the settings are open or the page is in the background.
+- The average answer time is shown next to the timer.
+  - Separate for each quiz.
+  - Includes both correct and wrong answers.
+  - Starts over when the page is reloaded.
+- Also shown, shared by all quizzes: correct answers out of total, current
+  streak and best streak.
+- The best streak is remembered between visits.
+
+* Navigation
+- The quizzes are in a hamburger menu, to save space. The menu button shows the
+  name of the current quiz.
+- The current quiz is highlighted in the menu.
+- The menu closes when a quiz is chosen, on a tap outside, or with Escape. A tap
+  outside must not answer a question.
+- Every quiz has its own link (see [[*Overview][Overview]]). The address follows the current quiz,
+  and the browser's back button goes to the previous one.
+- Without a link, or with an unknown one, the last used quiz opens.
+
+* Settings
+| Setting                         | Choices               | Default |
+|---------------------------------+-----------------------+---------|
+| Strings                         | Any of E, A, D, G     | All     |
+| Lowest fret                     | 0 to 15               | 0       |
+| Highest fret                    | 0 to 15               | 15      |
+| Note names                      | Sharps, flats or both | Sharps  |
+| Repeat my mistakes more often   | On or off             | On      |
+| Chords/scales: show other tones | On or off             | On      |
+
+- At least one string is always selected.
+- "Repeat my mistakes" makes questions that were answered wrong come up more
+  often, until they are answered correctly.
+- "Reset stats" clears the statistics, the average times and the remembered
+  mistakes.
+- Settings and mistakes are saved in the browser.
+
+* Keyboard
+| Quiz                   | Keys                                            |
+|------------------------+-------------------------------------------------|
+| Notes                  | C D E F G A B, with Shift for a semitone higher |
+| Chords and Scales      | R for the root, 1 to 8 for the buttons in order |
+| Double stops, Find all | None, answered by tapping                       |
+
+* Layout
+- Designed for a phone in landscape. In portrait, a hint suggests rotating it.
+- The header (menu, question, timer, statistics, settings) should fit on as few
+  rows as possible.
+- Dark colours.
+
+* Technical
+- Everything is in one file, =index.html=: plain HTML, CSS and JavaScript.
+- No dependencies and no build step.
+- Any static web server works. For local use:
+
+#+begin_src sh
+python3 -m http.server 8765 --bind 127.0.0.1
+#+end_src
+
+Then open http://localhost:8765/.
