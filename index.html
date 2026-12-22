@@ -63,6 +63,8 @@
   .answers.both button { font-size: clamp(11px, 3.4vh, 16px); }
   .answers button small { display: block; font-size: clamp(9px, 2.6vh, 12px); font-weight: 500; opacity: .7; margin-top: 2px; }
 
+  .answers.stops { display: none; } /* answered by tapping the fretboard */
+
   /* Narrow screens (portrait phones): two rows of note buttons */
   @media (max-width: 640px) {
     .answers.notes { --cols: 6 !important; }
@@ -74,6 +76,10 @@
     .board-wrap { flex: 0 1 auto; }
     header { flex-wrap: wrap; }
     .timer { flex-basis: 100%; order: 3; }
+  }
+
+  @media (max-width: 760px) {
+    .modes button { padding: 0 6px; font-size: 13px; }
   }
 
   /* Board graphics */
@@ -89,6 +95,10 @@
   .shape-dot.labeled { fill: rgba(30, 20, 12, .9); }
   .shape-label { fill: var(--text); font-size: 13px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
   .answer-label { fill: #fff; font-weight: 700; font-size: 17px; text-anchor: middle; dominant-baseline: central; }
+  .target, .pulse, .answer-label { pointer-events: none; }
+  .string-band { fill: rgba(242, 169, 59, .2); stroke: rgba(242, 169, 59, .75); stroke-width: 1.5; }
+  .hit { fill: transparent; cursor: pointer; }
+  @media (hover: hover) { .hit:hover { fill: rgba(242, 169, 59, .35); } }
   .fretnum { fill: var(--muted); font-size: 15px; text-anchor: middle; }
 
   /* Settings panel */
@@ -115,6 +125,7 @@
       <button data-mode="notes">Notes</button>
       <button data-mode="chords">Chords</button>
       <button data-mode="scales">Scales</button>
+      <button data-mode="stops">Double stops</button>
     </div>
     <div class="timer">
       <span class="key" id="key"></span>
@@ -197,6 +208,7 @@
     7:  { label: '5',  name: 'perfect 5th' },
     9:  { label: '6',  name: 'major 6th' },
     10: { label: '♭7', name: 'minor 7th' },
+    12: { label: '8',  name: 'octave' }, // double stops only
   };
   const MODES = {
     chords: {
@@ -214,6 +226,10 @@
       choices: [0, 2, 3, 4, 5, 7, 9, 10],
     },
   };
+
+  // Double stops: the second chord tone lies on a neighbouring string, close enough to hold both.
+  const STOP_INTERVALS = [3, 4, 7, 12];
+  const STOP_REACH = 5; // frets; under 6, so each string has at most one matching spot
 
   // ---------- State ----------
   const STORE = 'mandolin-trainer-v1';
@@ -241,7 +257,8 @@
     return SHARPS[pc];
   };
   const pcAt = (s, f) => (STRINGS[s].open + f) % 12;
-  const isIntervalMode = () => cfg.mode !== 'notes';
+  const isIntervalMode = () => cfg.mode in MODES; // chords and scales
+  const isStopsMode = () => cfg.mode === 'stops';
   const answerLabel = (v) => isIntervalMode() ? INTERVALS[v].label : noteName(v);
 
   // ---------- Fretboard geometry (SVG units) ----------
@@ -307,6 +324,7 @@
   function showTarget(state) {
     markerLayer.innerHTML = '';
     if (!current) return;
+    if (isStopsMode()) return showStop();
     const revealed = !!state;
 
     // Other chord/scale tones in the practice area
@@ -331,9 +349,42 @@
     }
   }
 
+  // Double stops. tapped: undefined (asking) | the fret chosen on the answer string
+  function showStop(tapped) {
+    markerLayer.innerHTML = '';
+    const { s, f, s2, f2, answer: iv } = current;
+    const revealed = tapped !== undefined;
+    for (const str of [s, s2]) {
+      el('rect', { x: NUT_X - 40, y: stringY(str) - 23, width: END_X - NUT_X + 40, height: 46, rx: 8, class: 'string-band' }, markerLayer);
+    }
+    const dot = (str, fret, cls, label) => {
+      const cx = noteX(fret), cy = stringY(str);
+      el('circle', { cx, cy, r: revealed ? 19 : 14, class: 'target ' + cls }, markerLayer);
+      if (label) el('text', { x: cx, y: cy, class: 'answer-label' }, markerLayer).textContent = label;
+    };
+    if (!revealed) {
+      el('circle', { cx: noteX(f), cy: stringY(s), r: 15, class: 'pulse' }, markerLayer);
+      dot(s, f, '');
+      for (let n = 0; n <= FRETS; n++) {
+        const x = n === 0 ? NUT_X - 40 : fretX(n - 1);
+        el('rect', { x, y: stringY(s2) - 27, width: fretX(n) - x, height: 54, class: 'hit', 'data-fret': n }, markerLayer);
+      }
+      return;
+    }
+    dot(s, f, '', 'R');
+    dot(s2, f2, 'good', INTERVALS[iv].label);
+    if (tapped !== f2) {
+      const same = isStopHit(tapped);
+      dot(s2, tapped, same ? 'good' : 'bad', same ? INTERVALS[iv].label : '✗');
+    }
+  }
+
   // ---------- Answer buttons ----------
   const answersEl = document.getElementById('answers');
-  function choices() { return isIntervalMode() ? MODES[cfg.mode].choices : [...Array(12).keys()]; }
+  function choices() {
+    if (isStopsMode()) return [];
+    return isIntervalMode() ? MODES[cfg.mode].choices : [...Array(12).keys()];
+  }
 
   function baseClass(v) {
     return !isIntervalMode() && SHARPS[v].length === 1 ? 'natural' : '';
@@ -379,13 +430,34 @@
     return items[items.length - 1];
   }
   const missWeight = (key) => cfg.adaptive ? 1 + (cfg.misses[key] || 0) * 3 : 1;
-  const notRepeat = (pool) => pool.length > 1 ? pool.filter(p => `${p.s}-${p.f}` !== lastKey) : pool;
+  const notRepeat = (pool) => {
+    const rest = pool.filter(p => `${p.s}-${p.f}` !== lastKey);
+    return rest.length ? rest : pool;
+  };
+
+  // Every double stop from the given tones: { s, f } plus the answer { s2, f2 } one string up or down.
+  function stopsFrom(tones, allowed) {
+    const out = [];
+    for (const { s, f } of tones) for (const s2 of [s - 1, s + 1]) {
+      if (!STRINGS[s2]) continue;
+      for (let f2 = Math.max(0, f - STOP_REACH); f2 <= Math.min(FRETS, f + STOP_REACH); f2++) {
+        const iv = (pcAt(s2, f2) - pcAt(s, f) + 12) % 12 || 12;
+        if (STOP_INTERVALS.includes(iv) && allowed(s2, f2)) out.push({ s, f, s2, f2, answer: iv, missKey: `stops:${iv}:${s2 < s ? 'up' : 'down'}` });
+      }
+    }
+    return out;
+  }
 
   function nextQuestion() {
     clearTimeout(timer);
     const all = positions();
 
-    if (!isIntervalMode()) {
+    if (isStopsMode()) {
+      let pool = stopsFrom(all, (s, f) => cfg.strings[s] && f >= cfg.fretMin && f <= cfg.fretMax);
+      // No neighbouring strings selected: let the answer fall outside the practice area.
+      if (!pool.length) pool = stopsFrom(all, () => true);
+      current = weightedPick(notRepeat(pool), p => missWeight(p.missKey));
+    } else if (!isIntervalMode()) {
       const pick = weightedPick(notRepeat(all), p => missWeight(`${p.s}-${p.f}`));
       const pc = pcAt(pick.s, pick.f);
       current = { ...pick, pc, answer: pc, missKey: `${pick.s}-${pick.f}` };
@@ -404,8 +476,11 @@
       current = { ...pick, pc: pcAt(pick.s, pick.f), root, set, answer: iv, missKey: `${cfg.mode}:${set.id}:${iv}` };
     }
 
-    // Key and chord/scale, e.g. "A minor pentatonic"; empty in Notes mode.
-    document.getElementById('key').textContent = isIntervalMode() ? `${noteName(current.root)} ${current.set.name}` : '';
+    // Key and chord/scale, e.g. "A minor pentatonic", or the double stop question; empty in Notes mode.
+    let title = '';
+    if (isIntervalMode()) title = `${noteName(current.root)} ${current.set.name}`;
+    else if (isStopsMode()) title = INTERVALS[current.answer].name.replace(/^./, c => c.toUpperCase()) + ' from this tone?';
+    document.getElementById('key').textContent = title;
     lastKey = `${current.s}-${current.f}`;
     locked = false;
     answersEl.querySelectorAll('button').forEach(b => b.className = baseClass(+b.dataset.v));
@@ -438,32 +513,48 @@
 
   function answer(v, btn) {
     if (locked || !current || !btn) return;
+    const ok = v === current.answer;
+    btn.classList.add(ok ? 'good' : 'bad');
+    if (!ok) answersEl.querySelector(`button[data-v="${current.answer}"]`).classList.add('reveal');
+    showTarget(ok ? 'good' : 'bad');
+    // Interval modes reveal the whole shape, so leave a bit more time to look at it.
+    settle(ok, isIntervalMode() && cfg.showShape ? 700 : 0);
+  }
+
+  // The same note 12 frets away on the answer string also counts, except for
+  // the octave: there it would be a unison with the starting tone.
+  const isStopHit = (fret) => fret === current.f2 ||
+    (current.answer !== 12 && pcAt(current.s2, fret) === pcAt(current.s2, current.f2));
+
+  function answerStop(fret) {
+    if (locked || !current) return;
+    showStop(fret);
+    settle(isStopHit(fret), 700);
+  }
+  svg.addEventListener('click', (e) => {
+    const hit = e.target.closest('.hit');
+    if (hit) answerStop(+hit.dataset.fret);
+  });
+
+  // Record the result, then move on after a pause.
+  function settle(ok, extra) {
     locked = true;
     syncClock();
     session.ms += elapsed;
-    const key = current.missKey;
-    const ok = v === current.answer;
-    const iv = isIntervalMode();
     session.total++;
+    const key = current.missKey;
     if (ok) {
       session.correct++; session.streak++;
       if (session.streak > cfg.best) cfg.best = session.streak;
       if (cfg.misses[key]) { cfg.misses[key]--; if (!cfg.misses[key]) delete cfg.misses[key]; }
-      btn.classList.add('good');
-      showTarget('good');
       if (navigator.vibrate) navigator.vibrate(15);
     } else {
       session.streak = 0;
       cfg.misses[key] = Math.min(5, (cfg.misses[key] || 0) + 1);
-      btn.classList.add('bad');
-      answersEl.querySelector(`button[data-v="${current.answer}"]`).classList.add('reveal');
-      showTarget('bad');
       if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
     }
     save();
     updateStats();
-    // Interval modes reveal the whole shape, so leave a bit more time to look at it.
-    const extra = iv && cfg.showShape ? 700 : 0;
     timer = setTimeout(nextQuestion, (ok ? 750 : 1700) + extra);
   }
 
@@ -477,7 +568,7 @@
 
   // ---------- Keyboard support (desktop) ----------
   document.addEventListener('keydown', (e) => {
-    if (document.getElementById('settings').open) return;
+    if (document.getElementById('settings').open || isStopsMode()) return;
     if (isIntervalMode()) {
       // 1..8 pick the n-th interval button; R picks the root
       const list = choices();
@@ -557,7 +648,7 @@
   });
 
   // ---------- Start ----------
-  if (!['notes', 'chords', 'scales'].includes(cfg.mode)) cfg.mode = 'notes';
+  if (!['notes', 'chords', 'scales', 'stops'].includes(cfg.mode)) cfg.mode = 'notes';
   drawModes();
   drawBoard();
   drawButtons();
