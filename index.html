@@ -49,10 +49,10 @@
   .menu-btn svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
   .modes { position: absolute; top: calc(100% + 6px); left: 0; z-index: 10; min-width: 180px; padding: 5px;
     background: var(--panel); border: 1px solid var(--btn-hi); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
-  .modes button { display: block; width: 100%; height: 44px; padding: 0 12px; border: 0; border-radius: 8px; text-align: left;
-    background: transparent; color: var(--text); font-size: 15px; font-weight: 600; cursor: pointer; }
-  .modes button.on { background: var(--accent); color: #2a1a05; }
-  @media (hover: hover) { .modes button:not(.on):hover { background: var(--btn); } }
+  .modes a { display: flex; align-items: center; height: 44px; padding: 0 12px; border-radius: 8px; text-decoration: none;
+    color: var(--text); font-size: 15px; font-weight: 600; cursor: pointer; }
+  .modes a.on { background: var(--accent); color: #2a1a05; }
+  @media (hover: hover) { .modes a:not(.on):hover { background: var(--btn); } }
 
   .board-wrap { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; }
   svg#board { width: 100%; height: 100%; max-height: 100%; display: block; }
@@ -129,11 +129,11 @@
         <span id="modeName">Notes</span>
       </button>
       <div class="modes" id="modes" hidden>
-        <button data-mode="notes">Notes</button>
-        <button data-mode="chords">Chords</button>
-        <button data-mode="scales">Scales</button>
-        <button data-mode="stops">Double stops</button>
-        <button data-mode="find">Find all</button>
+        <a href="#notes" data-mode="notes">Notes</a>
+        <a href="#chords" data-mode="chords">Chords</a>
+        <a href="#scales" data-mode="scales">Scales</a>
+        <a href="#double-stops" data-mode="stops">Double stops</a>
+        <a href="#find-all" data-mode="find">Find all</a>
       </div>
     </div>
     <div class="timer">
@@ -442,7 +442,7 @@
   }
 
   function drawModes() {
-    document.querySelectorAll('#modes button').forEach(b => {
+    document.querySelectorAll('#modes a').forEach(b => {
       const on = b.dataset.mode === cfg.mode;
       b.classList.toggle('on', on);
       if (on) { b.setAttribute('aria-current', 'true'); document.getElementById('modeName').textContent = b.textContent; }
@@ -659,10 +659,15 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !modesEl.hidden) { toggleMenu(false); menuBtn.focus(); }
   });
-  modesEl.addEventListener('click', (e) => {
-    const m = e.target.closest('button')?.dataset.mode;
-    if (!m) return;
-    toggleMenu(false);
+  // Each view has its own link (#notes, #double-stops, ...). The menu items are plain links,
+  // so the address decides the view and the browser's back button works.
+  modesEl.addEventListener('click', (e) => { if (e.target.closest('a')) toggleMenu(false); });
+  const linkFor = (mode) => modesEl.querySelector(`[data-mode="${mode}"]`);
+  const modeFromHash = () => [...modesEl.children].find(a => a.hash === location.hash)?.dataset.mode;
+  const showHash = () => history.replaceState(null, '', linkFor(cfg.mode).hash);
+  window.addEventListener('hashchange', () => {
+    const m = modeFromHash();
+    if (!m) return showHash(); // unknown link: stay here
     if (m === cfg.mode) return;
     cfg.mode = m; lastKey = null;
     save(); drawModes(); drawButtons(); updateStats(); nextQuestion();
@@ -723,7 +728,10 @@
   });
 
   // ---------- Start ----------
-  if (!['notes', 'chords', 'scales', 'stops', 'find'].includes(cfg.mode)) cfg.mode = 'notes';
+  // A link to a view wins over the last used one.
+  cfg.mode = modeFromHash() || (linkFor(cfg.mode) ? cfg.mode : 'notes');
+  save();
+  showHash();
   drawModes();
   drawBoard();
   drawButtons();
